@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { getStore } from "@netlify/blobs";
 import { BlobsServer } from "@netlify/blobs/server";
-import { blobTasks } from "@/models/hostedTasks";
+import { blobTasks, storageFetch } from "@/models/hostedTasks";
 
 test("hosted workspaces keep independent lists and persist changes", async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), "studyflow-"));
@@ -14,6 +14,7 @@ test("hosted workspaces keep independent lists and persist changes", async () =>
     const { port } = await server.start();
     const store = getStore({
       name: "test",
+      fetch: storageFetch,
       siteID: "test-site",
       apiURL: "http://localhost:" + port,
       token: "local-only",

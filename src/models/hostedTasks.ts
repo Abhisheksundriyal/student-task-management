@@ -6,6 +6,19 @@ import { demoTasks } from "./demo";
 
 const cookieName = "__Host-studyflow";
 
+// A missing workspace returns 404. Consume that response before the Blobs
+// client tries to cancel a stream shared with the Next.js fetch cache.
+export const storageFetch: typeof fetch = async (url, init) => {
+  const response = await fetch(url, {
+    ...init,
+    cache: "no-store",
+    signal: AbortSignal.timeout(5000),
+  });
+  if (response.status !== 404) return response;
+  await response.arrayBuffer();
+  return new Response(null, { status: 404, headers: response.headers });
+};
+
 export async function hostedTasks() {
   const jar = await cookies();
   let key = jar.get(cookieName)?.value;
@@ -20,7 +33,11 @@ export async function hostedTasks() {
     });
   }
   const day = taskSchema.shape.dueDate.safeParse((await headers()).get("x-study-day")).data;
-  return blobTasks(getStore({ name: "student-tasks", consistency: "strong" }), key, day);
+  return blobTasks(
+    getStore({ name: "student-tasks", consistency: "strong", fetch: storageFetch }),
+    key,
+    day,
+  );
 }
 
 export function blobTasks(store: Store, key: string, day?: string) {
