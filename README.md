@@ -1,6 +1,6 @@
 # Studyflow
 
-By **Abhishek Sundriyal** · [Live demo](https://studyflow-students.netlify.app)
+By **Abhishek Sundriyal** · [Live demo](https://studyflow-student-tasks.netlify.app)
 
 A student task manager built with Next.js App Router, TypeScript, shadcn/ui and Redux Toolkit. The local app stores assignments in SQLite. The Netlify demo gives each browser its own task list.
 
