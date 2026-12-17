@@ -1,0 +1,95 @@
+.auth-page {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: clamp(16px, 4vw, 56px);
+  background:
+    radial-gradient(
+      ellipse at 15% 100%,
+      color-mix(in srgb, var(--accent) 85%, transparent),
+      transparent 60%
+    ),
+    var(--background);
+}
+.auth-panel {
+  width: min(100%, 1000px);
+  display: grid;
+  grid-template-columns: 47fr 53fr;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 30px;
+  overflow: hidden;
+  box-shadow: 0 22px 65px -25px #183c3830;
+}
+.auth-art {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 48px;
+  min-height: 570px;
+  padding: clamp(32px, 3.6vw, 54px) clamp(26px, 3.5vw, 50px) 30px;
+  color: white;
+  background:
+    radial-gradient(ellipse at 95% 97%, #62bd9b, transparent 52%),
+    linear-gradient(130deg, #0e594e, #198369);
+}
+.auth-art::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: repeating-radial-gradient(
+    ellipse at 125% 117%,
+    transparent 0 34px,
+    #d3fff432 35px,
+    transparent 36px 56px
+  );
+  mask-image: linear-gradient(155deg, transparent 22%, #000 95%);
+}
+.auth-books {
+  margin-inline: -16%;
+  height: clamp(155px, 17vw, 220px);
+  background: url(/study.svg) center / contain no-repeat;
+}
+.auth-content {
+  width: 100%;
+  max-width: 490px;
+  margin: auto;
+  padding: 48px clamp(32px, 4vw, 62px);
+}
+.auth-icon {
+  position: absolute;
+  top: 50%;
+  left: 15px;
+  translate: 0 -50%;
+  color: var(--subtle);
+  pointer-events: none;
+}
+@media (max-width: 767px) {
+  .auth-panel {
+    max-width: 448px;
+    grid-template-columns: minmax(0, 1fr);
+    border-radius: 22px;
+  }
+  .auth-art {
+    min-height: auto;
+    flex-direction: row;
+    align-items: center;
+    gap: 0;
+    padding: 0 0 0 22px;
+  }
+  .auth-books {
+    width: 46%;
+    height: 105px;
+    margin: 0 0 0 -24px;
+    background-size: auto 84%;
+  }
+  .auth-content {
+    padding: 32px clamp(18px, 6vw, 34px);
+  }
+  .auth-content h1 {
+    font-size: 26px;
+  }
+}

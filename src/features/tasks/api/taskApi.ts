@@ -2,15 +2,20 @@ import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
 import { dateKey } from "../dates";
 import type { Task, TaskInput } from "../types/task.types";
 
+const fetchTasks = fetchBaseQuery({
+  baseUrl: "/api/tasks",
+  prepareHeaders(headers) {
+    headers.set("x-study-day", dateKey());
+    return headers;
+  },
+});
 export const taskApi = createApi({
   reducerPath: "taskApi",
-  baseQuery: fetchBaseQuery({
-    baseUrl: "/api/tasks",
-    prepareHeaders(headers) {
-      headers.set("x-study-day", dateKey());
-      return headers;
-    },
-  }),
+  async baseQuery(args, api, extraOptions) {
+    const result = await fetchTasks(args, api, extraOptions);
+    if (result.error?.status === 401 && typeof window !== "undefined") window.location.reload();
+    return result;
+  },
   tagTypes: ["Task", "TaskList"],
   refetchOnFocus: true,
   endpoints: (build) => ({

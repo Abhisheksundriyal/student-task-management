@@ -12,7 +12,8 @@
     "start": "next start --hostname 127.0.0.1",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test tests/*.test.ts"
+    "test": "tsx --test tests/*.test.ts",
+    "seed:student": "node --env-file-if-exists=.env.local --import tsx scripts/seed-student.ts"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.1",

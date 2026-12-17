@@ -1,29 +1,14 @@
-import type { Task, TaskInput } from "@/features/tasks/types/task.types";
+import { taskSchema } from "@/features/tasks/schemas/taskSchema";
 
-// The local project uses SQLite. Hosted requests get a browser-specific store.
-async function repository() {
+// Called only after the task API verifies the session.
+export async function taskRepository(username: string, request: Request) {
   if (process.env.TASK_STORAGE === "netlify") {
     const { hostedTasks } = await import("./hostedTasks");
-    return hostedTasks();
+    const day = taskSchema.shape.dueDate.safeParse(request.headers.get("x-study-day")).data;
+    return hostedTasks(username, day);
   }
-  return import("./sqliteTasks");
+  const { sqliteTasks } = await import("./sqliteTasks");
+  return sqliteTasks(username);
 }
 
-export async function getTasks(): Promise<Task[]> {
-  return (await repository()).getTasks();
-}
-export async function getTask(id: string): Promise<Task | undefined> {
-  return (await repository()).getTask(id);
-}
-export async function createTask(input: TaskInput): Promise<Task> {
-  return (await repository()).createTask(input);
-}
-export async function updateTask(
-  id: string,
-  changes: Partial<TaskInput>,
-): Promise<Task | undefined> {
-  return (await repository()).updateTask(id, changes);
-}
-export async function deleteTask(id: string): Promise<boolean> {
-  return (await repository()).deleteTask(id);
-}
+export type TaskRepository = Awaited<ReturnType<typeof taskRepository>>;

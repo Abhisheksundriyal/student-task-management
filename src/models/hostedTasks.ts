@@ -1,60 +1,66 @@
-import { getStore, type Store } from "@netlify/blobs";
-import { cookies, headers } from "next/headers";
-import { taskSchema } from "@/features/tasks/schemas/taskSchema";
+import type { Store } from "@netlify/blobs";
+import { blobStore } from "@/lib/blobs";
 import type { Task, TaskInput } from "@/features/tasks/types/task.types";
 import { demoTasks } from "./demo";
 
-const cookieName = "__Host-studyflow";
+export const legacyCookie = "__Host-studyflow";
 
-// A missing workspace returns 404. Consume that response before the Blobs
-// client tries to cancel a stream shared with the Next.js fetch cache.
-export const storageFetch: typeof fetch = async (url, init) => {
-  const response = await fetch(url, {
-    ...init,
-    cache: "no-store",
-    signal: AbortSignal.timeout(5000),
-  });
-  if (response.status !== 404) return response;
-  await response.arrayBuffer();
-  return new Response(null, { status: 404, headers: response.headers });
-};
+export function hostedTasks(username: string, day?: string) {
+  return blobTasks(blobStore("studyflow-tasks"), username, day);
+}
 
-export async function hostedTasks() {
-  const jar = await cookies();
-  let key = jar.get(cookieName)?.value;
-  if (!key || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(key)) {
-    key = crypto.randomUUID();
-    jar.set(cookieName, key, {
-      httpOnly: true,
-      secure: true,
-      sameSite: "lax",
-      path: "/",
-      maxAge: 60 * 60 * 24 * 365,
-    });
-  }
-  const day = taskSchema.shape.dueDate.safeParse((await headers()).get("x-study-day")).data;
-  return blobTasks(
-    getStore({ name: "student-tasks", consistency: "strong", fetch: storageFetch }),
-    key,
-    day,
-  );
+// A legacy cookie is a capability for the old anonymous list only. It can
+// never address the new account store. Copying preserves the original list.
+export async function importLegacyTasks(username: string, key?: string) {
+  if (!key || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(key))
+    return false;
+  const previous = (await blobStore("student-tasks").get(key, { type: "json" })) as Task[] | null;
+  if (!previous) return false;
+  await hostedTasks(username).importTasks(previous);
+  return true;
 }
 
 export function blobTasks(store: Store, key: string, day?: string) {
   // Keep a single small document per workspace. Retry if a second tab wrote first.
-  async function access<T>(operation: (tasks: Task[]) => T, write = false): Promise<T> {
+  async function access<T>(
+    operation: (tasks: Task[]) => T,
+    write = false,
+    importing = false,
+  ): Promise<T> {
     for (let attempt = 0; attempt < 4; attempt++) {
       const snapshot = await store.getWithMetadata(key, { type: "json" });
-      const tasks: Task[] = snapshot ? snapshot.data : demoTasks(day);
+      // Only untouched starter examples can be replaced during an import.
+      const samples = key === "student" && !importing && !snapshot;
+      const tasks: Task[] = snapshot
+        ? importing && snapshot.metadata?.samples
+          ? []
+          : snapshot.data
+        : samples
+          ? demoTasks(day)
+          : [];
       const result = operation(tasks);
       if (snapshot && !write) return result;
       const condition = snapshot ? { onlyIfMatch: snapshot.etag } : { onlyIfNew: true };
-      const saved = await store.setJSON(key, tasks, condition);
+      const saved = await store.setJSON(key, tasks, {
+        ...condition,
+        metadata: { samples: samples && !write },
+      });
       if (saved.modified) return result;
     }
     throw new Error("Concurrent changes to the task list. Please retry.");
   }
   return {
+    importTasks: (previous: Task[]) =>
+      access(
+        (tasks) => {
+          const ids = new Set(tasks.map((task) => task.id));
+          for (const task of previous) {
+            if (!ids.has(task.id)) tasks.push(task);
+          }
+        },
+        true,
+        true,
+      ),
     getTasks: () => access((tasks) => tasks),
     getTask: (id: string) => access((tasks) => tasks.find((task) => task.id === id)),
     createTask: (input: TaskInput) =>

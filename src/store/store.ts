@@ -4,7 +4,9 @@ import { taskApi } from "@/features/tasks/api/taskApi";
 const workspace = createSlice({
   name: "workspace",
   initialState: {
-    name: "Abhishek",
+    name: "",
+    username: "",
+    canImport: false,
     today: "",
     collapsed: false,
     menuOpen: false,
@@ -31,11 +33,15 @@ const workspace = createSlice({
 
 export const { setName, setToday, toggleSidebar, showMenu, showSettings } = workspace.actions;
 
-export function makeStore(today: string) {
+export function makeStore(today: string, username: string, canImport: boolean) {
+  const name =
+    username === "student" ? "Abhishek" : username.charAt(0).toUpperCase() + username.slice(1);
   return configureStore({
     reducer: { workspace: workspace.reducer, [taskApi.reducerPath]: taskApi.reducer },
     middleware: (getDefault) => getDefault().concat(taskApi.middleware),
-    preloadedState: { workspace: { ...workspace.getInitialState(), today } },
+    preloadedState: {
+      workspace: { ...workspace.getInitialState(), today, username, name, canImport },
+    },
   });
 }
 export type AppStore = ReturnType<typeof makeStore>;

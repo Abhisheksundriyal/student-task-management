@@ -1,4 +1,7 @@
-import { test } from "node:test";
+import { NextRequest } from "next/server";
+import { startSession, sessionCookie } from "@/lib/auth";
+import { addAccount } from "@/models/Account";
+import { before, test } from "node:test";
 import assert from "node:assert/strict";
 import { GET as list, POST } from "@/app/api/tasks/route";
 import { GET, PUT, PATCH, DELETE } from "@/app/api/tasks/[id]/route";
@@ -9,8 +12,18 @@ import { demoTasks } from "@/models/demo";
 process.env.DATABASE_PATH = ":memory:";
 process.env.SEED_DEMO = "false";
 const url = "http://localhost/api/tasks";
+let cookie: string;
+before(async () => {
+  await addAccount("tester", "unused");
+  cookie = sessionCookie + "=" + (await startSession("tester"));
+});
+const signedIn = (url: string, init: ConstructorParameters<typeof NextRequest>[1] = {}) => {
+  const headers = new Headers(init.headers);
+  headers.set("cookie", cookie);
+  return new NextRequest(url, { ...init, headers });
+};
 const request = (body: unknown, method = "POST") =>
-  new Request(url, {
+  signedIn(url, {
     method,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -36,11 +49,11 @@ test("rejects invalid fields, unknown keys and malformed JSON", async () => {
   ]) {
     assert.equal((await POST(request({ ...input, ...bad }))).status, 422);
   }
-  assert.equal((await POST(new Request(url, { method: "POST", body: "{" }))).status, 415);
+  assert.equal((await POST(signedIn(url, { method: "POST", body: "{" }))).status, 415);
   assert.equal(
     (
       await POST(
-        new Request(url, {
+        signedIn(url, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: "{",
@@ -49,7 +62,7 @@ test("rejects invalid fields, unknown keys and malformed JSON", async () => {
     ).status,
     400,
   );
-  assert.deepEqual(await (await list()).json(), []);
+  assert.deepEqual(await (await list(signedIn(url))).json(), []);
 });
 
 test("task lifecycle via the route handlers using in-memory SQLite", async () => {
@@ -59,9 +72,9 @@ test("task lifecycle via the route handlers using in-memory SQLite", async () =>
   assert.equal(task.title, "Physics lab");
   assert.equal(created.headers.get("Location"), "/api/tasks/" + task.id);
   const ctx = { params: Promise.resolve({ id: task.id }) };
-  const req = new Request(url + "/" + task.id);
+  const req = signedIn(url + "/" + task.id);
   assert.deepEqual(await (await GET(req, ctx)).json(), task);
-  assert.deepEqual(await (await list()).json(), [task]);
+  assert.deepEqual(await (await list(signedIn(url))).json(), [task]);
   assert.equal((await PATCH(request({}, "PATCH"), ctx)).status, 422);
   assert.equal((await PUT(request({ title: "Partial" }, "PUT"), ctx)).status, 422);
   const done = await (await PATCH(request({ status: "Completed" }, "PATCH"), ctx)).json();
@@ -74,7 +87,7 @@ test("task lifecycle via the route handlers using in-memory SQLite", async () =>
   assert.equal((await GET(req, ctx)).status, 404);
   assert.equal((await DELETE(req, ctx)).status, 404);
   assert.equal((await PATCH(request({ title: "Missing" }, "PATCH"), ctx)).status, 404);
-  assert.deepEqual(await (await list()).json(), []);
+  assert.deepEqual(await (await list(signedIn(url))).json(), []);
 });
 test("calendar rollover and dashboard filters", () => {
   assert.equal(shiftDate("2026-12-31", 1), "2027-01-01");

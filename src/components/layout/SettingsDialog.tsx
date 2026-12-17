@@ -1,5 +1,8 @@
 "use client";
 
+import { useState } from "react";
+import { LogOut } from "lucide-react";
+import { authRequest, refreshSession } from "@/features/auth/client";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
 import {
@@ -18,15 +21,28 @@ import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { setName, showSettings } from "@/store/store";
 
 export default function SettingsDialog() {
-  const { name, settingsOpen } = useAppSelector((s) => s.workspace);
+  const { name, username, canImport, settingsOpen } = useAppSelector((s) => s.workspace);
   const dispatch = useAppDispatch();
   const { theme, setTheme } = useTheme();
+  const [busy, setBusy] = useState(false);
+  async function accountAction(action: "import" | "logout") {
+    setBusy(true);
+    const message = await authRequest(action);
+    if (message) {
+      toast.error(message);
+      setBusy(false);
+    } else {
+      refreshSession(action === "import" ? "/tasks" : "/");
+    }
+  }
   return (
     <Dialog open={settingsOpen} onOpenChange={(open) => dispatch(showSettings(open))}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Settings</DialogTitle>
-          <DialogDescription>Personalize your study space on this browser.</DialogDescription>
+          <DialogDescription>
+            Signed in as <strong>{username}</strong>
+          </DialogDescription>
         </DialogHeader>
         <form
           className="space-y-5"
@@ -35,7 +51,7 @@ export default function SettingsDialog() {
             const data = new FormData(event.currentTarget);
             const nextName = String(data.get("name")).trim();
             if (!nextName) return;
-            localStorage.setItem("studyflow-name", nextName);
+            localStorage.setItem("studyflow-name." + username, nextName);
             dispatch(setName(nextName));
             setTheme(data.has("dark") ? "dark" : "light");
             dispatch(showSettings(false));
@@ -43,7 +59,7 @@ export default function SettingsDialog() {
           }}
         >
           <div className="space-y-2">
-            <Label htmlFor="profile-name">Display name</Label>
+            <Label htmlFor="profile-name">Display name on this browser</Label>
             <Input
               required
               pattern=".*\S.*"
@@ -71,6 +87,26 @@ export default function SettingsDialog() {
             <Button>Save changes</Button>
           </DialogFooter>
         </form>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
+          <Button
+            variant="outline"
+            type="button"
+            disabled={busy}
+            onClick={() => accountAction("logout")}
+          >
+            <LogOut /> Log out
+          </Button>
+          {canImport && (
+            <Button
+              variant="link"
+              type="button"
+              disabled={busy}
+              onClick={() => accountAction("import")}
+            >
+              Import tasks from this browser
+            </Button>
+          )}
+        </div>
       </DialogContent>
     </Dialog>
   );

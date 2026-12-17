@@ -1,16 +1,30 @@
+import type { NextRequest } from "next/server";
+import { allowedOrigin, currentUser, sessionCookie } from "@/lib/auth";
+import { taskRepository, type TaskRepository } from "@/models/Task";
 import type { z } from "zod";
 
 export function notFound() {
   return Response.json({ error: "Task not found." }, { status: 404 });
 }
 
-export async function handleRequest(operation: () => Response | Promise<Response>) {
+export async function handleRequest(
+  request: NextRequest,
+  operation: (tasks: TaskRepository) => Response | Promise<Response>,
+) {
   try {
-    const response = await operation();
+    if (request.method !== "GET" && !allowedOrigin(request)) {
+      return Response.json({ error: "Invalid request origin." }, { status: 403 });
+    }
+    const username = await currentUser(request.cookies.get(sessionCookie)?.value);
+    if (!username)
+      return Response.json(
+        { error: "Please log in again." },
+        { status: 401, headers: { "Cache-Control": "private, no-store" } },
+      );
+    const response = await operation(await taskRepository(username, request));
     response.headers.set("Cache-Control", "private, no-store");
     return response;
-  } catch (error) {
-    console.error("Task request failed", error);
+  } catch {
     return Response.json(
       { error: "Could not access your tasks. Please try again." },
       { status: 500 },

@@ -6,9 +6,9 @@ import type { Task } from "@/features/tasks/types/task.types";
 
 let connection: DatabaseSync | undefined;
 
-export function insertTask(db: DatabaseSync, task: Task) {
+export function insertTask(db: DatabaseSync, task: Task, owner: string) {
   db.prepare(
-    "INSERT INTO tasks (id,title,subject,description,dueDate,priority,status,createdAt,completedAt) VALUES (?,?,?,?,?,?,?,?,?)",
+    "INSERT INTO tasks (id,title,subject,description,dueDate,priority,status,createdAt,completedAt,owner) VALUES (?,?,?,?,?,?,?,?,?,?)",
   ).run(
     task.id,
     task.title,
@@ -19,6 +19,7 @@ export function insertTask(db: DatabaseSync, task: Task) {
     task.status,
     task.createdAt,
     task.completedAt,
+    owner,
   );
 }
 
@@ -31,7 +32,8 @@ export function getDb(): DatabaseSync {
   try {
     db.exec("PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; BEGIN IMMEDIATE;");
     // A schema version prevents re-seeding after the last task is deleted.
-    if (db.prepare("PRAGMA user_version").get()?.user_version === 0) {
+    const version = Number(db.prepare("PRAGMA user_version").get()?.user_version);
+    if (version === 0) {
       db.exec(`CREATE TABLE tasks (
         id TEXT PRIMARY KEY, title TEXT NOT NULL, subject TEXT NOT NULL,
         description TEXT NOT NULL, dueDate TEXT NOT NULL,
@@ -39,9 +41,22 @@ export function getDb(): DatabaseSync {
         status TEXT NOT NULL CHECK(status IN ('To do','In progress','Completed')),
         createdAt TEXT NOT NULL, completedAt TEXT
       ) STRICT; PRAGMA user_version=1;`);
-      if (process.env.SEED_DEMO !== "false") {
-        for (const task of demoTasks()) insertTask(db, task);
-      }
+    }
+    if (version < 2) {
+      // The reserved local student account owns the pre-login task list.
+      db.exec(`ALTER TABLE tasks ADD COLUMN owner TEXT NOT NULL DEFAULT 'student';
+        CREATE INDEX tasks_by_owner ON tasks(owner, createdAt);
+        CREATE TABLE users (
+          username TEXT PRIMARY KEY, passwordHash TEXT NOT NULL
+        ) STRICT;
+        CREATE TABLE sessions (
+          tokenHash TEXT PRIMARY KEY, username TEXT NOT NULL REFERENCES users(username),
+          expires INTEGER NOT NULL
+        ) STRICT;
+        PRAGMA user_version=2;`);
+    }
+    if (version === 0 && process.env.SEED_DEMO !== "false") {
+      for (const task of demoTasks()) insertTask(db, task, "student");
     }
     db.exec("COMMIT");
     connection = db;
